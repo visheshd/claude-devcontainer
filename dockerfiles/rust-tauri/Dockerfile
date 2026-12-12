@@ -27,6 +27,17 @@ RUN apt-get update && apt-get install -y \
     librsvg2-dev \
     # Audio support
     libasound2-dev \
+    # Tauri 2 / wry webview stack (4.1 generation; 4.0 above kept for other projects)
+    libwebkit2gtk-4.1-dev \
+    libjavascriptcoregtk-4.1-dev \
+    libsoup-3.0-dev \
+    # Keyring backend (Secret Service)
+    libsecret-1-dev \
+    # Native crate builds: bindgen and cmake-based crates
+    libclang-dev \
+    cmake \
+    # XCB XKB headers (uiohook-rs)
+    libxcb-xkb-dev \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 
