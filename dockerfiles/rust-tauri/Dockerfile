@@ -38,6 +38,9 @@ RUN apt-get update && apt-get install -y \
     cmake \
     # XCB XKB headers (uiohook-rs)
     libxcb-xkb-dev \
+    # PipeWire headers for the pipewire crate (Neo Linux meeting audio)
+    libpipewire-0.3-dev \
+    libspa-0.2-dev \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 
