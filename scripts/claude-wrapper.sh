@@ -1,6 +1,8 @@
 #!/bin/bash
 # Claude Code Wrapper Script for Container Environments
-# Uses subscription-first authentication with token fallback
+# Uses subscription-first authentication with token fallback.
+# Exception: when the caller launches through a routed gateway (see
+# is_routed_launch below), the caller's auth env passes through untouched.
 
 # Path to the real claude binary. This is npm's own generated entry point,
 # preserved under this name by the Dockerfile before this wrapper is
@@ -8,6 +10,20 @@
 # since claude-code's own layout (cli.js vs bin/claude.exe) has changed
 # between versions.
 REAL_CLAUDE="/usr/local/bin/claude-real"
+
+# A routed launch (for example `bin/cap-route.sh env guest` in the captain
+# repo, external to this image repo, which points ANTHROPIC_BASE_URL at a
+# gateway such as OpenRouter and carries the gateway key in
+# ANTHROPIC_AUTH_TOKEN) already comes pre-authenticated. The
+# subscription path below would break it: it unsets ANTHROPIC_AUTH_TOKEN and
+# exports CLAUDE_USE_SUBSCRIPTION, leaving claude unauthenticated ("Not
+# logged in"). So when both variables are set and non-empty, we keep the
+# caller's env untouched and skip subscription auth entirely. Without that
+# env pair (no base URL, or an empty token) the wrapper keeps its original
+# subscription-first behavior.
+is_routed_launch() {
+    [ -n "${ANTHROPIC_BASE_URL:-}" ] && [ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]
+}
 
 # Function to try subscription authentication first
 try_subscription_auth() {
@@ -57,7 +73,16 @@ try_token_auth() {
 # Authentication strategy with fallback
 authenticate() {
     echo "[DEBUG] Setting up Claude Code authentication..." >&2
-    
+
+    if is_routed_launch; then
+        # Routed launch: pass ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN
+        # through as the caller set them. Do not unset the token and do not
+        # export the subscription env vars - they would override the routed
+        # auth.
+        echo "[DEBUG] Routed launch detected; keeping ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN as-is" >&2
+        return 0
+    fi
+
     # Always try subscription authentication first
     try_subscription_auth
     
