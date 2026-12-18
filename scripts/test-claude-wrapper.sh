@@ -23,10 +23,16 @@ FAKE_CLAUDE="$WORK/claude-real-fake"
 cat > "$FAKE_CLAUDE" <<'EOF'
 #!/bin/bash
 # Print the auth-relevant environment as seen by the exec'd real binary.
+# An unset variable prints as VAR=<unset>, so a variable that is exported
+# with an empty value stays distinguishable from one that is absent.
 for v in ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY \
          CLAUDE_USE_SUBSCRIPTION CLAUDE_BYPASS_BALANCE_CHECK \
          CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_OAUTH_TOKEN; do
-    printf '%s=%s\n' "$v" "${!v-}"
+    if [ -z "${!v+x}" ]; then
+        printf '%s=<unset>\n' "$v"
+    else
+        printf '%s=%s\n' "$v" "${!v}"
+    fi
 done
 EOF
 chmod +x "$FAKE_CLAUDE"
@@ -34,6 +40,12 @@ chmod +x "$FAKE_CLAUDE"
 sed "s|REAL_CLAUDE=\"/usr/local/bin/claude-real\"|REAL_CLAUDE=\"$FAKE_CLAUDE\"|" \
     "$WRAPPER" > "$WORK/claude-wrapper-under-test.sh"
 chmod +x "$WORK/claude-wrapper-under-test.sh"
+
+# Fail loudly if the sed above stopped matching the wrapper's source text.
+if ! grep -qF "REAL_CLAUDE=\"$FAKE_CLAUDE\"" "$WORK/claude-wrapper-under-test.sh"; then
+    echo "✗ Could not rewrite REAL_CLAUDE in the wrapper copy; test setup is broken"
+    exit 1
+fi
 
 run_wrapper() {
     # Run the wrapper in a clean env with a throwaway HOME so the container
@@ -44,9 +56,10 @@ run_wrapper() {
 }
 
 # Helper: run the wrapper with a var set/unset and grep its fake output.
+# -F: expectations are fixed strings (URLs contain '.'); -x: whole line.
 assert_env() {
     local label="$1" expect="$2" output="$3"
-    if echo "$output" | grep -qx "$expect"; then
+    if echo "$output" | grep -qxF "$expect"; then
         echo "✓ $label: $expect"
     else
         echo "✗ $label: expected '$expect' in:" >&2
@@ -70,9 +83,12 @@ ROUTED_OUTPUT=$(run_wrapper \
     ANTHROPIC_API_KEY=)
 assert_env "routed base url kept"   "ANTHROPIC_BASE_URL=https://openrouter.ai/api" "$ROUTED_OUTPUT"
 assert_env "routed token kept"      "ANTHROPIC_AUTH_TOKEN=sk-or-test-token"        "$ROUTED_OUTPUT"
-assert_env "routed: no subscription flag" "CLAUDE_USE_SUBSCRIPTION="               "$ROUTED_OUTPUT"
-assert_env "routed: no balance bypass"    "CLAUDE_BYPASS_BALANCE_CHECK="           "$ROUTED_OUTPUT"
-assert_env "routed: no entrypoint"        "CLAUDE_CODE_ENTRYPOINT="                "$ROUTED_OUTPUT"
+assert_env "routed: no subscription flag" "CLAUDE_USE_SUBSCRIPTION=<unset>"      "$ROUTED_OUTPUT"
+assert_env "routed: no balance bypass"    "CLAUDE_BYPASS_BALANCE_CHECK=<unset>" "$ROUTED_OUTPUT"
+assert_env "routed: no entrypoint"        "CLAUDE_CODE_ENTRYPOINT=<unset>"      "$ROUTED_OUTPUT"
+# The routed env prefix clears ANTHROPIC_API_KEY to empty; the wrapper must
+# keep it empty (set-but-empty), not unset it or fill it.
+assert_env "routed: api key kept empty"   "ANTHROPIC_API_KEY="                  "$ROUTED_OUTPUT"
 
 # Test 2: Without the routed env, the wrapper behaves as before:
 # subscription auth exports, and both token vars are cleared.
@@ -81,8 +97,8 @@ PLAIN_OUTPUT=$(run_wrapper CLAUDE_CODE_OAUTH_TOKEN="mission-oauth-token")
 assert_env "subscription flag exported" "CLAUDE_USE_SUBSCRIPTION=true"        "$PLAIN_OUTPUT"
 assert_env "balance bypass exported"    "CLAUDE_BYPASS_BALANCE_CHECK=true"    "$PLAIN_OUTPUT"
 assert_env "entrypoint exported"        "CLAUDE_CODE_ENTRYPOINT=container-wrapper" "$PLAIN_OUTPUT"
-assert_env "auth token unset"           "ANTHROPIC_AUTH_TOKEN="               "$PLAIN_OUTPUT"
-assert_env "api key unset"              "ANTHROPIC_API_KEY="                  "$PLAIN_OUTPUT"
+assert_env "auth token unset"           "ANTHROPIC_AUTH_TOKEN=<unset>"        "$PLAIN_OUTPUT"
+assert_env "api key unset"              "ANTHROPIC_API_KEY=<unset>"           "$PLAIN_OUTPUT"
 
 # Test 3: A base URL alone (empty token) is NOT a routed launch.
 echo -e "\nTest 3: Base URL with empty token falls back to subscription auth..."
@@ -90,7 +106,7 @@ EMPTY_TOKEN_OUTPUT=$(run_wrapper \
     ANTHROPIC_BASE_URL="https://openrouter.ai/api" \
     ANTHROPIC_AUTH_TOKEN=)
 assert_env "empty token: subscription flag" "CLAUDE_USE_SUBSCRIPTION=true" "$EMPTY_TOKEN_OUTPUT"
-assert_env "empty token: token unset"       "ANTHROPIC_AUTH_TOKEN="        "$EMPTY_TOKEN_OUTPUT"
+assert_env "empty token: token unset"       "ANTHROPIC_AUTH_TOKEN=<unset>" "$EMPTY_TOKEN_OUTPUT"
 
 # Test 4: The CLAUDE_CODE_OAUTH_TOKEN mission-token env passes through
 # untouched in the non-routed case.

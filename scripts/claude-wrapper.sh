@@ -11,9 +11,10 @@
 # between versions.
 REAL_CLAUDE="/usr/local/bin/claude-real"
 
-# A routed launch (for example `bin/cap-route.sh env guest`, which points
-# ANTHROPIC_BASE_URL at a gateway such as OpenRouter and carries the gateway
-# key in ANTHROPIC_AUTH_TOKEN) already comes pre-authenticated. The
+# A routed launch (for example `bin/cap-route.sh env guest` in the captain
+# repo, external to this image repo, which points ANTHROPIC_BASE_URL at a
+# gateway such as OpenRouter and carries the gateway key in
+# ANTHROPIC_AUTH_TOKEN) already comes pre-authenticated. The
 # subscription path below would break it: it unsets ANTHROPIC_AUTH_TOKEN and
 # exports CLAUDE_USE_SUBSCRIPTION, leaving claude unauthenticated ("Not
 # logged in"). So when both variables are set and non-empty, we keep the
