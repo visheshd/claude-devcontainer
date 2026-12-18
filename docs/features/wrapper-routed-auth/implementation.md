@@ -31,8 +31,8 @@ The wrapper now branches in `authenticate()`:
 
 ## Performance Impact
 
-None. The branch adds two shell parameter tests before the existing
-`exec` of the real binary.
+None. The branch adds two shell parameter tests at the top of
+`authenticate()`, before the existing subscription logic.
 
 ## Testing
 
