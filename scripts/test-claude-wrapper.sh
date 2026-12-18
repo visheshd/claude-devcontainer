@@ -108,6 +108,15 @@ EMPTY_TOKEN_OUTPUT=$(run_wrapper \
 assert_env "empty token: subscription flag" "CLAUDE_USE_SUBSCRIPTION=true" "$EMPTY_TOKEN_OUTPUT"
 assert_env "empty token: token unset"       "ANTHROPIC_AUTH_TOKEN=<unset>" "$EMPTY_TOKEN_OUTPUT"
 
+# Test 3b: The reverse pair (token set, base URL unset) is also NOT a
+# routed launch; the wrapper takes the subscription path.
+echo -e "\nTest 3b: Token without base URL falls back to subscription auth..."
+REVERSE_PAIR_OUTPUT=$(run_wrapper ANTHROPIC_AUTH_TOKEN="sk-or-test-token")
+assert_env "reverse pair: subscription flag" "CLAUDE_USE_SUBSCRIPTION=true"      "$REVERSE_PAIR_OUTPUT"
+assert_env "reverse pair: token unset"       "ANTHROPIC_AUTH_TOKEN=<unset>"      "$REVERSE_PAIR_OUTPUT"
+assert_env "reverse pair: api key unset"     "ANTHROPIC_API_KEY=<unset>"         "$REVERSE_PAIR_OUTPUT"
+assert_env "reverse pair: no entrypoint"     "CLAUDE_CODE_ENTRYPOINT=container-wrapper" "$REVERSE_PAIR_OUTPUT"
+
 # Test 4: The CLAUDE_CODE_OAUTH_TOKEN mission-token env passes through
 # untouched in the non-routed case.
 echo -e "\nTest 4: CLAUDE_CODE_OAUTH_TOKEN passes through..."
